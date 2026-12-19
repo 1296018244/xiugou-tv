@@ -3716,6 +3716,9 @@ class _EpisodeAdvanceWatcherState extends ConsumerState<_EpisodeAdvanceWatcher> 
       _timer = Timer.periodic(const Duration(milliseconds: 500),
           (_) => _onPosition(widget.engine.position));
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeAutoLaunchExternalPlayback(ref);
+    });
   }
 
   @override
@@ -3805,12 +3808,17 @@ class _EpisodeAdvanceWatcherState extends ConsumerState<_EpisodeAdvanceWatcher> 
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(activePlaySpecProvider, (_, _) => _preload.cancelIfObsolete());
+    void onPlaybackStateChanged() {
+      _preload.cancelIfObsolete();
+      _maybeAutoLaunchExternalPlayback(ref);
+    }
+
+    ref.listen(activePlaySpecProvider, (_, _) => onPlaybackStateChanged());
     ref.listen(activePlaybackSessionProvider, (_, _) => _preload.cancelIfObsolete());
-    ref.listen(playbackSourceChangeProvider, (_, _) => _preload.cancelIfObsolete());
-    ref.listen(playerRefreshBusyProvider, (_, _) => _preload.cancelIfObsolete());
-    ref.listen(playerAutoSwitchBusyProvider, (_, _) => _preload.cancelIfObsolete());
-    ref.listen(playbackIntentProvider, (_, _) => _preload.cancelIfObsolete());
+    ref.listen(playbackSourceChangeProvider, (_, _) => onPlaybackStateChanged());
+    ref.listen(playerRefreshBusyProvider, (_, _) => onPlaybackStateChanged());
+    ref.listen(playerAutoSwitchBusyProvider, (_, _) => onPlaybackStateChanged());
+    ref.listen(playbackIntentProvider, (_, _) => onPlaybackStateChanged());
     ref.listen(vodConfigProvider, (_, _) => _preload.cancelIfObsolete());
     ref.listen(currentSiteProvider, (_, _) => _preload.cancelIfObsolete());
     ref.listen(settingsPageOpenProvider, (_, _) => _preload.cancelIfObsolete());

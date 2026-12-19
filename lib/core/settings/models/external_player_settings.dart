@@ -6,10 +6,12 @@ class ExternalPlayerSettings {
 
   final String executablePath;
   final ExternalPlayerKind kind;
+  final bool autoLaunch;
 
   const ExternalPlayerSettings({
     this.executablePath = '',
     this.kind = ExternalPlayerKind.generic,
+    this.autoLaunch = false,
   });
 
   /// 仅表示已填写路径；路径合法性与文件存在性由启动器检查。
@@ -18,10 +20,12 @@ class ExternalPlayerSettings {
   ExternalPlayerSettings copyWith({
     String? executablePath,
     ExternalPlayerKind? kind,
+    bool? autoLaunch,
   }) =>
       ExternalPlayerSettings(
         executablePath: executablePath ?? this.executablePath,
         kind: kind ?? this.kind,
+        autoLaunch: autoLaunch ?? this.autoLaunch,
       );
 
   /// 兼容旧设置中缺失的字段；非法类型与未知协议分别回退到默认值。
@@ -35,20 +39,23 @@ class ExternalPlayerSettings {
         'vlc' => ExternalPlayerKind.vlc,
         _ => ExternalPlayerKind.generic,
       },
+      autoLaunch: json['autoLaunch'] == true,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'executablePath': executablePath,
         'kind': kind.name,
+        'autoLaunch': autoLaunch,
       };
 
   @override
   bool operator ==(Object other) =>
       other is ExternalPlayerSettings &&
       other.executablePath == executablePath &&
-      other.kind == kind;
+      other.kind == kind &&
+      other.autoLaunch == autoLaunch;
 
   @override
-  int get hashCode => Object.hash(executablePath, kind);
+  int get hashCode => Object.hash(executablePath, kind, autoLaunch);
 }

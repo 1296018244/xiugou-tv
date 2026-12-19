@@ -1,0 +1,45 @@
+name: Build Windows Custom Patch
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze modified files
+        run: |
+          flutter analyze lib/core/settings/models/external_player_settings.dart lib/ui/desktop/settings/external_player_panel.dart
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package Flutter release patch
+        shell: pwsh
+        run: |
+          $releaseDir = "build\windows\x64\runner\Release"
+          if (-not (Test-Path "$releaseDir\xiugou_tv.exe")) {
+            throw "Release build output not found in $releaseDir"
+          }
+          Compress-Archive -Path "$releaseDir\*" -DestinationPath "xiugou-tv-flutter-patch.zip" -Force
+
+      - name: Upload Windows patch artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiugou-tv-flutter-patch
+          path: xiugou-tv-flutter-patch.zip
+          retention-days: 30

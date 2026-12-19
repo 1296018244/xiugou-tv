@@ -53,7 +53,11 @@ class _ExternalPlayerSettingsCardState
         _ => ExternalPlayerKind.generic,
       };
       widget.onChanged(
-        ExternalPlayerSettings(executablePath: path, kind: kind),
+        ExternalPlayerSettings(
+          executablePath: path,
+          kind: kind,
+          autoLaunch: widget.value.autoLaunch,
+        ),
       );
     } on ExternalPlayerLaunchException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -172,6 +176,25 @@ class _ExternalPlayerSettingsCardState
                 : (kind) {
                     if (kind != value.kind)
                       widget.onChanged(value.copyWith(kind: kind));
+                  },
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: _RowDivider(),
+        ),
+        SettingsRow(
+          title: '播放时自动调用外部播放器',
+          description: '点播、切集或换线获取地址后自动启动外部播放器，并暂停内置播放。',
+          trailing: Switch.adaptive(
+            key: const ValueKey('external-player-auto-launch'),
+            value: value.autoLaunch,
+            onChanged: _selecting || !value.isConfigured
+                ? null
+                : (enabled) {
+                    if (enabled != value.autoLaunch) {
+                      widget.onChanged(value.copyWith(autoLaunch: enabled));
+                    }
                   },
           ),
         ),
