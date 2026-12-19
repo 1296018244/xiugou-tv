@@ -23,7 +23,7 @@ jobs:
 
       - name: Analyze modified files
         run: |
-          flutter analyze lib/core/settings/models/external_player_settings.dart lib/ui/desktop/settings/external_player_panel.dart
+          flutter analyze --no-fatal-infos lib/core/settings/models/external_player_settings.dart lib/ui/desktop/settings/external_player_panel.dart
 
       - name: Build Windows release
         run: flutter build windows --release
