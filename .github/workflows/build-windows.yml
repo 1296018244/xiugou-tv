@@ -35,7 +35,10 @@ jobs:
           if (-not (Test-Path "$releaseDir\xiugou_tv.exe")) {
             throw "Release build output not found in $releaseDir"
           }
-          Compress-Archive -Path "$releaseDir\*" -DestinationPath "xiugou-tv-flutter-patch.zip" -Force
+          $stageDir = "patch_stage"
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+          Get-ChildItem -Path $releaseDir | Where-Object { $_.Name -ne 'libmpv-2.dll' } | Copy-Item -Destination $stageDir -Recurse -Force
+          Compress-Archive -Path "$stageDir\*" -DestinationPath "xiugou-tv-flutter-patch.zip" -Force
 
       - name: Upload Windows patch artifact
         uses: actions/upload-artifact@v4
