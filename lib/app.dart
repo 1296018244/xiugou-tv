@@ -3717,7 +3717,7 @@ class _EpisodeAdvanceWatcherState extends ConsumerState<_EpisodeAdvanceWatcher> 
           (_) => _onPosition(widget.engine.position));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _maybeAutoLaunchExternalPlayback(ref);
+      if (mounted) ref.read(_autoLaunchExternalPlaybackProvider)();
     });
   }
 
@@ -3810,7 +3810,7 @@ class _EpisodeAdvanceWatcherState extends ConsumerState<_EpisodeAdvanceWatcher> 
   Widget build(BuildContext context) {
     void onPlaybackStateChanged() {
       _preload.cancelIfObsolete();
-      _maybeAutoLaunchExternalPlayback(ref);
+      ref.read(_autoLaunchExternalPlaybackProvider)();
     }
 
     ref.listen(activePlaySpecProvider, (_, _) => onPlaybackStateChanged());

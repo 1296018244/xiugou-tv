@@ -12,26 +12,28 @@ final launchExternalPlaybackProvider =
 
 MediaPlaySpec? _lastAutoExternalSpec;
 
-void _maybeAutoLaunchExternalPlayback(WidgetRef ref) {
-  final spec = ref.read(activePlaySpecProvider);
-  if (spec == null) {
-    _lastAutoExternalSpec = null;
-    return;
-  }
-  if (identical(_lastAutoExternalSpec, spec)) return;
-  final settings =
-      ref.read(settingsRepositoryProvider).playerSettings.externalPlayer;
-  if (!settings.isConfigured || !settings.autoLaunch) return;
-  if (_sourceChangeBlocked(ref) ||
-      ref.read(playbackIntentProvider) != null) {
-    return;
-  }
-  _lastAutoExternalSpec = spec;
-  Future<void>.microtask(() {
-    if (!identical(ref.read(activePlaySpecProvider), spec)) return;
-    unawaited(ref.read(launchExternalPlaybackProvider)((_) async => true));
-  });
-}
+final _autoLaunchExternalPlaybackProvider = Provider<void Function()>((ref) {
+  return () {
+    final spec = ref.read(activePlaySpecProvider);
+    if (spec == null) {
+      _lastAutoExternalSpec = null;
+      return;
+    }
+    if (identical(_lastAutoExternalSpec, spec)) return;
+    final settings =
+        ref.read(settingsRepositoryProvider).playerSettings.externalPlayer;
+    if (!settings.isConfigured || !settings.autoLaunch) return;
+    if (_sourceChangeBlocked(ref) ||
+        ref.read(playbackIntentProvider) != null) {
+      return;
+    }
+    _lastAutoExternalSpec = spec;
+    Future<void>.microtask(() {
+      if (!identical(ref.read(activePlaySpecProvider), spec)) return;
+      unawaited(ref.read(launchExternalPlaybackProvider)((_) async => true));
+    });
+  };
+});
 
 Future<void> _launchExternalPlayback(
     Ref ref, PlaybackExternalConfirmation confirm) async {
