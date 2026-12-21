@@ -176,6 +176,7 @@ import 'core/player/cross_site_search_service.dart';
 import 'core/player/playback_source_loader.dart';
 import 'core/player/external_player_launcher.dart';
 import 'core/player/external_mpv_bridge.dart';
+import 'core/settings/models/external_player_settings.dart';
 import 'core/player/detail_site_choice.dart';
 import 'ui/desktop/player/skip_marker_action.dart';
 
