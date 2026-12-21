@@ -137,6 +137,24 @@ class PlaybackHistoryTracker {
     return _writeProgress(recordId, position, duration);
   }
 
+  /// 写入外部/内置独立 mpv 上报的播放进度（按 [saveInterval] 节流）。
+  Future<void> updateExternalProgress(
+    Duration position,
+    Duration duration, {
+    bool force = false,
+  }) {
+    if (_disposed) return Future.value();
+    final recordId = _activeRecordId;
+    if (recordId == null || position <= Duration.zero) return Future.value();
+    final last = _lastSavedPosition;
+    final delta = last == null ? position : (position - last).abs();
+    if (!force && last != null && delta < saveInterval) {
+      return Future.value();
+    }
+    _lastSavedPosition = position;
+    return _writeProgress(recordId, position, duration);
+  }
+
   void _ensureSubscribed() {
     if (_subscriptions.isNotEmpty) return;
     _subscriptions.add(_engine.positionStream.listen(_onPosition));

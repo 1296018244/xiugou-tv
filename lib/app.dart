@@ -175,6 +175,7 @@ import 'core/player/cross_site_failover_planner.dart';
 import 'core/player/cross_site_search_service.dart';
 import 'core/player/playback_source_loader.dart';
 import 'core/player/external_player_launcher.dart';
+import 'core/player/external_mpv_bridge.dart';
 import 'core/player/detail_site_choice.dart';
 import 'ui/desktop/player/skip_marker_action.dart';
 
@@ -3813,6 +3814,12 @@ class _EpisodeAdvanceWatcherState extends ConsumerState<_EpisodeAdvanceWatcher> 
       ref.read(_autoLaunchExternalPlaybackProvider)();
     }
 
+    ref.listen(_externalPlaybackCompletedSpecProvider, (_, completedSpec) {
+      if (completedSpec == null || completedSpec.isLive) return;
+      if (!identical(ref.read(activePlaySpecProvider), completedSpec)) return;
+      final session = _eligibleSession(completedSpec);
+      if (session != null) _advance(completedSpec, session);
+    });
     ref.listen(activePlaySpecProvider, (_, _) => onPlaybackStateChanged());
     ref.listen(activePlaybackSessionProvider, (_, _) => _preload.cancelIfObsolete());
     ref.listen(playbackSourceChangeProvider, (_, _) => onPlaybackStateChanged());

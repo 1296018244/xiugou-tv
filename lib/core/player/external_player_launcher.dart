@@ -3,6 +3,9 @@ import 'dart:io';
 import '../settings/models/external_player_settings.dart';
 import 'models/player_state.dart';
 
+export 'external_mpv_bridge.dart'
+    show resolveBundledMpvPath, resolveEffectiveExternalPlayer;
+
 /// 参数与警告均为独立的只读快照；不要将参数写入日志。
 class ExternalPlayerLaunchPlan {
   final String executable;

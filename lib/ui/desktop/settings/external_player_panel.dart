@@ -76,8 +76,13 @@ class _ExternalPlayerSettingsCardState
   @override
   Widget build(BuildContext context) {
     final value = widget.value;
-    final description = switch (value.kind) {
-      ExternalPlayerKind.mpv => '传递全部请求头，并从当前点播进度开始播放。',
+    final bundledMpvPath = value.isConfigured ? null : resolveBundledMpvPath();
+    final effective = resolveEffectiveExternalPlayer(
+      value,
+      bundledPath: bundledMpvPath,
+    );
+    final description = switch (effective.kind) {
+      ExternalPlayerKind.mpv => '传递全部请求头，支持断点续播、进度回传与自动连播。',
       ExternalPlayerKind.vlc => '传递 User-Agent、Referer 与当前点播进度；其他请求头不受支持。',
       ExternalPlayerKind.generic => '仅传递播放地址；适用于 PotPlayer 等播放器。',
     };
@@ -130,7 +135,11 @@ class _ExternalPlayerSettingsCardState
                     vertical: AppSpacing.sm,
                   ),
                   child: SelectableText(
-                    value.isConfigured ? value.executablePath : '尚未选择播放器',
+                    value.isConfigured
+                        ? value.executablePath
+                        : (bundledMpvPath != null
+                            ? '已自动启用内置 mpv：$bundledMpvPath'
+                            : '尚未选择播放器'),
                     key: const ValueKey('external-player-path'),
                     style: TextStyle(
                       fontSize: AppType.caption,
@@ -165,17 +174,18 @@ class _ExternalPlayerSettingsCardState
           trailing: SettingsSelect<ExternalPlayerKind>(
             controlKey: const ValueKey('external-player-kind'),
             label: '播放器模式',
-            value: value.kind,
+            value: effective.kind,
             options: const {
               ExternalPlayerKind.generic: '通用（含 PotPlayer）',
               ExternalPlayerKind.mpv: 'mpv',
               ExternalPlayerKind.vlc: 'VLC',
             },
-            onChanged: _selecting || !value.isConfigured
+            onChanged: _selecting || !effective.isConfigured
                 ? null
                 : (kind) {
-                    if (kind != value.kind)
-                      widget.onChanged(value.copyWith(kind: kind));
+                    if (kind != effective.kind) {
+                      widget.onChanged(effective.copyWith(kind: kind));
+                    }
                   },
           ),
         ),
@@ -185,15 +195,15 @@ class _ExternalPlayerSettingsCardState
         ),
         SettingsRow(
           title: '播放时自动调用外部播放器',
-          description: '点播、切集或换线获取地址后自动启动外部播放器，并暂停内置播放。',
+          description: '点播、切集或换线获取地址后自动启动内置/外部播放器，并同步播放进度。',
           trailing: Switch.adaptive(
             key: const ValueKey('external-player-auto-launch'),
-            value: value.autoLaunch,
-            onChanged: _selecting || !value.isConfigured
+            value: effective.autoLaunch,
+            onChanged: _selecting || !effective.isConfigured
                 ? null
                 : (enabled) {
-                    if (enabled != value.autoLaunch) {
-                      widget.onChanged(value.copyWith(autoLaunch: enabled));
+                    if (enabled != effective.autoLaunch) {
+                      widget.onChanged(effective.copyWith(autoLaunch: enabled));
                     }
                   },
           ),

@@ -3,6 +3,15 @@ part of 'app.dart';
 final externalPlayerLauncherProvider =
     Provider<ExternalPlayerLauncher>((ref) => ExternalPlayerLauncher());
 
+final externalMpvBridgeProvider = Provider<ExternalMpvBridge>((ref) {
+  final bridge = ExternalMpvBridge();
+  ref.onDispose(bridge.dispose);
+  return bridge;
+});
+
+final _externalPlaybackCompletedSpecProvider =
+    StateProvider<MediaPlaySpec?>((ref) => null);
+
 typedef PlaybackExternalConfirmation = Future<bool> Function(
     List<String> warnings);
 
@@ -20,8 +29,9 @@ final _autoLaunchExternalPlaybackProvider = Provider<void Function()>((ref) {
       return;
     }
     if (identical(_lastAutoExternalSpec, spec)) return;
-    final settings =
-        ref.read(settingsRepositoryProvider).playerSettings.externalPlayer;
+    final settings = resolveEffectiveExternalPlayer(
+      ref.read(settingsRepositoryProvider).playerSettings.externalPlayer,
+    );
     if (!settings.isConfigured || !settings.autoLaunch) return;
     if (_sourceChangeBlocked(ref) ||
         ref.read(playbackIntentProvider) != null) {
@@ -44,7 +54,9 @@ Future<void> _launchExternalPlayback(
     return;
   }
   final playerSettings = ref.read(settingsRepositoryProvider).playerSettings;
-  final settings = playerSettings.externalPlayer;
+  final rawSettings = playerSettings.externalPlayer;
+  final settings = resolveEffectiveExternalPlayer(rawSettings);
+  final isBundled = !rawSettings.isConfigured && settings.isConfigured;
   final launchSpec = spec.copyWith(
       headers: withBrowserHeaderFallbacks(
     spec.headers,
@@ -60,18 +72,41 @@ Future<void> _launchExternalPlayback(
   final owner = _SourceChangeOwner(ref, PlaybackSourceChangeKind.external);
   final engine = ref.read(playerEngineProvider);
   final engineSpec = engine.currentSpec;
-  final launcher = ref.read(externalPlayerLauncherProvider);
+  final bridge = ref.read(externalMpvBridgeProvider);
+  final launcher = settings.kind == ExternalPlayerKind.mpv
+      ? ExternalPlayerLauncher(
+          start: (executable, arguments) => bridge.launchManaged(
+            executable: executable,
+            arguments: arguments,
+            onProgress: (position, duration) {
+              if (!identical(ref.read(activePlaySpecProvider), spec)) return;
+              unawaited(
+                ref.read(playbackHistoryTrackerProvider).updateExternalProgress(
+                      position,
+                      duration,
+                    ),
+              );
+            },
+            onCompleted: () {
+              if (spec.isLive) return;
+              if (!identical(ref.read(activePlaySpecProvider), spec)) return;
+              ref.read(_externalPlaybackCompletedSpecProvider.notifier).state =
+                  spec;
+            },
+          ),
+        )
+      : ref.read(externalPlayerLauncherProvider);
   var handedOff = false;
   bool isCurrent() =>
       owner.isCurrent &&
       identical(ref.read(activePlaySpecProvider), spec) &&
       identical(engine.currentSpec, engineSpec) &&
       ref.read(settingsRepositoryProvider).playerSettings.externalPlayer ==
-          settings &&
+          rawSettings &&
       ref.read(settingsRepositoryProvider).playerSettings.browserHeaders ==
           playerSettings.browserHeaders;
   try {
-    owner.status('正在准备外部播放器…');
+    owner.status(isBundled ? '正在准备内置 mpv…' : '正在准备外部播放器…');
     var plan = launcher.buildPlan(
         settings: settings, spec: launchSpec, position: engine.position);
     if (plan.warnings.isNotEmpty) {
@@ -83,7 +118,7 @@ Future<void> _launchExternalPlayback(
           settings: settings, spec: launchSpec, position: engine.position);
     }
     if (!isCurrent()) return;
-    owner.status('正在启动外部播放器…');
+    owner.status(isBundled ? '正在启动内置 mpv…' : '正在启动外部播放器…');
     final started =
         await owner.wait(launcher.launch(plan, isCurrent: isCurrent));
     if (!started || !isCurrent()) return;
@@ -97,7 +132,11 @@ Future<void> _launchExternalPlayback(
       await owner.wait(ref.read(playbackHistoryTrackerProvider).flush());
       if (!isCurrent()) return;
       ref.read(lineSwitchNoticeProvider.notifier).state =
-          '已启动外部播放器，内置播放已暂停；外部播放进度不会回传';
+          settings.kind == ExternalPlayerKind.mpv
+              ? (isBundled
+                  ? '已启动内置 mpv 播放，已开启进度同步与自动连播'
+                  : '已启动外部 mpv 播放，已开启进度同步与自动连播')
+              : '已启动外部播放器，内置播放已暂停；外部播放进度不会回传';
     } catch (_) {
       if (isCurrent()) {
         ref.read(lineSwitchNoticeProvider.notifier).state =
