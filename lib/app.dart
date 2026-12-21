@@ -1333,6 +1333,31 @@ Future<void> _launchPlayback(WidgetRef ref, MediaPlaySpec spec,
   } else {
     unawaited(tracker.stop());
   }
+  final effectiveExternal = resolveEffectiveExternalPlayer(
+    ref.read(settingsRepositoryProvider).playerSettings.externalPlayer,
+  );
+  if (effectiveExternal.isConfigured && effectiveExternal.autoLaunch) {
+    if (preloaded != null) {
+      engine.cancelNextEpisodePreload(preloaded);
+    }
+    if (engine.currentSpec != null) {
+      unawaited(engine.stop());
+    }
+    final committed = catalogSnapshot.rebase(spec, ref.read(liveRuntimeProvider));
+    ref.read(liveRuntimeProvider.notifier).state = committed.runtime;
+    ref.read(activePlaySpecProvider.notifier).state = committed.spec;
+    if (!keepSettingsOpen) {
+      ref.read(settingsPageOpenProvider.notifier).state = false;
+    }
+    _lastAutoExternalSpec = committed.spec;
+    unawaited(
+      ref.read(_launchDirectExternalPlaybackProvider)(
+        committed.spec,
+        startPosition: committed.spec.startPosition ?? Duration.zero,
+      ),
+    );
+    return;
+  }
   try {
     if (preloaded == null) {
       await engine.play(spec);

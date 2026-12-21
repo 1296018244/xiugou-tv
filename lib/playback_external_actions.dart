@@ -19,6 +19,12 @@ final launchExternalPlaybackProvider =
     Provider<Future<void> Function(PlaybackExternalConfirmation)>(
         (ref) => (confirm) => _launchExternalPlayback(ref, confirm));
 
+final _launchDirectExternalPlaybackProvider = Provider<
+    Future<void> Function(MediaPlaySpec spec, {Duration startPosition})>(
+  (ref) => (spec, {Duration startPosition = Duration.zero}) =>
+      _launchDirectExternalPlayback(ref, spec, startPosition: startPosition),
+);
+
 MediaPlaySpec? _lastAutoExternalSpec;
 
 final _autoLaunchExternalPlaybackProvider = Provider<void Function()>((ref) {
@@ -44,6 +50,75 @@ final _autoLaunchExternalPlaybackProvider = Provider<void Function()>((ref) {
     });
   };
 });
+
+Future<void> _launchDirectExternalPlayback(
+  Ref ref,
+  MediaPlaySpec spec, {
+  Duration startPosition = Duration.zero,
+}) async {
+  final playerSettings = ref.read(settingsRepositoryProvider).playerSettings;
+  final rawSettings = playerSettings.externalPlayer;
+  final settings = resolveEffectiveExternalPlayer(rawSettings);
+  if (!settings.isConfigured) return;
+  final isBundled = !rawSettings.isConfigured && settings.isConfigured;
+  final launchSpec = spec.copyWith(
+    headers: withBrowserHeaderFallbacks(
+      spec.headers,
+      spec.url,
+      enabled: playerSettings.browserHeaders,
+    ),
+  );
+  final bridge = ref.read(externalMpvBridgeProvider);
+  final launcher = settings.kind == ExternalPlayerKind.mpv
+      ? ExternalPlayerLauncher(
+          start: (executable, arguments) => bridge.launchManaged(
+            executable: executable,
+            arguments: arguments,
+            onProgress: (position, duration) {
+              if (!identical(ref.read(activePlaySpecProvider), spec)) return;
+              unawaited(
+                ref.read(playbackHistoryTrackerProvider).updateExternalProgress(
+                      position,
+                      duration,
+                    ),
+              );
+            },
+            onCompleted: () {
+              if (spec.isLive) return;
+              if (!identical(ref.read(activePlaySpecProvider), spec)) return;
+              ref.read(_externalPlaybackCompletedSpecProvider.notifier).state =
+                  spec;
+            },
+          ),
+        )
+      : ref.read(externalPlayerLauncherProvider);
+  bool isCurrent() => identical(ref.read(activePlaySpecProvider), spec);
+  try {
+    final plan = launcher.buildPlan(
+      settings: settings,
+      spec: launchSpec,
+      position: startPosition,
+    );
+    final started = await launcher.launch(plan, isCurrent: isCurrent);
+    if (!started || !isCurrent()) return;
+    ref.read(autoLineSwitchProvider).disarm();
+    ref.read(lineSwitchNoticeProvider.notifier).state =
+        settings.kind == ExternalPlayerKind.mpv
+            ? (isBundled
+                ? '已直通启动内置 mpv，已开启进度同步与自动连播'
+                : '已直通启动外部 mpv，已开启进度同步与自动连播')
+            : '已直通启动外部播放器';
+  } on ExternalPlayerLaunchException catch (error) {
+    if (isCurrent()) {
+      ref.read(lineSwitchNoticeProvider.notifier).state = error.message;
+    }
+  } catch (_) {
+    if (isCurrent()) {
+      ref.read(lineSwitchNoticeProvider.notifier).state =
+          '无法启动外部播放器，请检查播放设置中的程序路径';
+    }
+  }
+}
 
 Future<void> _launchExternalPlayback(
     Ref ref, PlaybackExternalConfirmation confirm) async {
