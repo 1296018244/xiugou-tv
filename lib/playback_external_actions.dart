@@ -90,7 +90,7 @@ final _autoLaunchExternalPlaybackProvider = Provider<void Function()>((ref) {
   };
 });
 
-/// 清洗传给 mpv 的剧集标题，去除网盘体积/扩展名/画质后缀，提高弹幕自动匹配率。
+/// 清洗传给 mpv 的剧集标题，去除网盘体积/扩展名/画质/日期乱码并规范化集号，提高弹幕自动匹配率。
 String? _cleanExternalTitle(MediaPlaySpec spec, PlaybackSession? session) {
   String cleanPart(String raw) {
     var text = raw.trim();
@@ -113,6 +113,16 @@ String? _cleanExternalTitle(MediaPlaySpec spec, PlaybackSession? session) {
       ),
       ' ',
     );
+    // 去掉常见的纯日期串（如 2026-12-12 / 2026.10.1）与网盘拼音/画质碎片
+    text = text.replaceAll(
+      RegExp(r'\b20\d{2}[.\-/]\d{1,2}[.\-/]\d{1,2}\b'),
+      ' ',
+    );
+    text = text.replaceAll(
+      RegExp(r'\b(?:4K|2160P|1080P|720P|HDR|HEVC|H265|H264|WEB-DL|BluRay)\b',
+          caseSensitive: false),
+      ' ',
+    );
     text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     return text;
   }
@@ -124,6 +134,22 @@ String? _cleanExternalTitle(MediaPlaySpec spec, PlaybackSession? session) {
     final vodName = cleanPart(session.item.name);
     final rawEp = session.episodes[session.index].name;
     final epName = cleanPart(rawEp);
+    final isVarietyPart = RegExp(r'第?\s*\d+\s*期|先导|特辑|加更|纯享|彩蛋')
+        .hasMatch(rawEp);
+    final epMatch = RegExp(
+      r'(?:第\s*(\d{1,4})\s*[集话話回]|S\d{1,2}E(\d{1,4})|\bEP?(\d{1,4})\b|^(\d{1,4})$)',
+      caseSensitive: false,
+    ).firstMatch(epName);
+    final epNumStr = epMatch == null
+        ? null
+        : (epMatch.group(1) ??
+            epMatch.group(2) ??
+            epMatch.group(3) ??
+            epMatch.group(4));
+    final epNum = epNumStr == null ? null : int.tryParse(epNumStr);
+    if (vodName.isNotEmpty && epNum != null && epNum > 0 && !isVarietyPart) {
+      return '$vodName 第$epNum集';
+    }
     final effectiveEp = epName.isNotEmpty ? epName : rawEp.trim();
     if (vodName.isNotEmpty && effectiveEp.isNotEmpty) {
       if (effectiveEp.contains(vodName)) return effectiveEp;
