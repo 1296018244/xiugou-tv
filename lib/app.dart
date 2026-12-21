@@ -1354,6 +1354,7 @@ Future<void> _launchPlayback(WidgetRef ref, MediaPlaySpec spec,
       ref.read(_launchDirectExternalPlaybackProvider)(
         committed.spec,
         startPosition: committed.spec.startPosition ?? Duration.zero,
+        session: detachedSession ?? ref.read(activePlaybackSessionProvider),
       ),
     );
     return;
@@ -3744,7 +3745,11 @@ class _EpisodeAdvanceWatcherState extends ConsumerState<_EpisodeAdvanceWatcher> 
           (_) => _onPosition(widget.engine.position));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(_autoLaunchExternalPlaybackProvider)();
+      if (!mounted) return;
+      ref.read(_autoLaunchExternalPlaybackProvider)();
+      Future<void>.delayed(const Duration(milliseconds: 600), () {
+        if (mounted) ref.read(_warmUpExternalMpvProvider)();
+      });
     });
   }
 
@@ -3846,8 +3851,38 @@ class _EpisodeAdvanceWatcherState extends ConsumerState<_EpisodeAdvanceWatcher> 
       final session = _eligibleSession(completedSpec);
       if (session != null) _advance(completedSpec, session);
     });
+    ref.listen(_externalEpisodeSwitchRequestProvider, (_, req) {
+      if (req == null) return;
+      if (!identical(ref.read(activePlaySpecProvider), req.spec)) return;
+      final session = ref.read(activePlaybackSessionProvider);
+      if (session == null ||
+          req.index < 0 ||
+          req.index >= session.episodes.length) {
+        return;
+      }
+      unawaited(_handleEpisodeSwitch(context, ref, req.index));
+    });
+    ref.listen(_externalSourceSwitchRequestProvider, (_, req) {
+      if (req == null) return;
+      if (!identical(ref.read(activePlaySpecProvider), req.spec)) return;
+      final session = ref.read(activePlaybackSessionProvider);
+      if (session == null ||
+          req.sourceIndex < 0 ||
+          req.sourceIndex >= session.sources.length) {
+        return;
+      }
+      unawaited(ref.read(manualLineSwitchProvider)(session, req.sourceIndex));
+    });
     ref.listen(activePlaySpecProvider, (_, _) => onPlaybackStateChanged());
-    ref.listen(activePlaybackSessionProvider, (_, _) => _preload.cancelIfObsolete());
+    ref.listen(activePlaybackSessionProvider, (_, nextSession) {
+      _preload.cancelIfObsolete();
+      final activeSpec = ref.read(activePlaySpecProvider);
+      if (activeSpec != null) {
+        ref.read(externalMpvBridgeProvider).updateCatalog(
+              _buildEpisodeCatalog(activeSpec, nextSession),
+            );
+      }
+    });
     ref.listen(playbackSourceChangeProvider, (_, _) => onPlaybackStateChanged());
     ref.listen(playerRefreshBusyProvider, (_, _) => onPlaybackStateChanged());
     ref.listen(playerAutoSwitchBusyProvider, (_, _) => onPlaybackStateChanged());
@@ -4821,7 +4856,18 @@ class XiugouTvApp extends ConsumerWidget {
                                                   ));
                                           },
                                           builder: (_, liveDanmakuNav) =>
-                                              DesktopVideoPlayer(
+                                              activePlaySpec != null &&
+                                                      prepareIntent == null &&
+                                                      !livePage &&
+                                                      _isAutoManagedExternalMpvActive(
+                                                          ref)
+                                                  ? _buildExternalMpvStatusPage(
+                                                      context: playerContext,
+                                                      ref: ref,
+                                                      spec: activePlaySpec,
+                                                      session: activeSession,
+                                                    )
+                                                  : DesktopVideoPlayer(
                                             onTogglePlayback: () => togglePlaybackFromUi(ref),
                                             onHoldBaseRateChanged: (rate) =>
                                                 _holdBaseRate = rate,

@@ -107,6 +107,12 @@ class ExternalPlayerLauncher {
             '--http-header-fields-append=${header.key}: ${header.value}',
           );
         }
+        for (final sub in spec.subtitles) {
+          final subUrl = sub.uri.toString();
+          if (subUrl.isNotEmpty && !_controlCharacters.hasMatch(subUrl)) {
+            arguments.add('--sub-file=$subUrl');
+          }
+        }
         arguments.addAll(['--', spec.url]);
       case ExternalPlayerKind.vlc:
         if (hasPosition) arguments.add('--start-time=${_seconds(position)}');
