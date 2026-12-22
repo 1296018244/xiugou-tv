@@ -97,6 +97,11 @@ class _ExternalPlayerSettingsCardState
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
+              TextButton(
+                key: const ValueKey('external-player-clear'),
+                onPressed: _selecting || !value.isConfigured ? null : _clear,
+                child: const Text('清除'),
+              ),
               OutlinedButton.icon(
                 key: const ValueKey('external-player-select'),
                 onPressed: _selecting ? null : _pick,
@@ -112,11 +117,6 @@ class _ExternalPlayerSettingsCardState
                 label: Text(_selecting
                     ? '正在选择…'
                     : Platform.isMacOS ? '选择播放器应用' : '选择 .exe 程序'),
-              ),
-              TextButton(
-                key: const ValueKey('external-player-clear'),
-                onPressed: _selecting || !value.isConfigured ? null : _clear,
-                child: const Text('清除'),
               ),
             ],
           ),

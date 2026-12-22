@@ -414,7 +414,7 @@ Future<void> _launchDirectExternalPlayback(
 Future<void> _launchExternalPlayback(
     Ref ref, PlaybackExternalConfirmation confirm) async {
   final spec = ref.read(activePlaySpecProvider);
-  if (spec == null ||
+  if (spec == null || spec.embyId != null ||
       _sourceChangeBlocked(ref) ||
       ref.read(playbackIntentProvider) != null) {
     return;
@@ -475,15 +475,33 @@ Future<void> _launchExternalPlayback(
           playerSettings.browserHeaders;
   try {
     owner.status(isBundled ? '正在准备内置 mpv…' : '正在准备外部播放器…');
+    var hdrStream = false;
+    if (playerSettings.colorHdr.externalMpvHdrPassthrough) {
+      try {
+        hdrStream = engine.videoColorInfoNotifier.value?.isHdr ?? false;
+      } on UnimplementedError {
+        hdrStream = false;
+      }
+    }
+    final hdrPassthrough =
+        playerSettings.colorHdr.externalMpvHdrPassthrough && hdrStream;
     var plan = launcher.buildPlan(
-        settings: settings, spec: launchSpec, position: effectiveStart);
+      settings: settings,
+      spec: launchSpec,
+      position: effectiveStart,
+      hdrPassthrough: hdrPassthrough,
+    );
     if (plan.warnings.isNotEmpty) {
       owner.status('等待确认外部播放器…');
       final accepted = await owner.wait(confirm(plan.warnings));
       if (!accepted || !isCurrent()) return;
       // The internal video keeps playing while the confirmation is open.
       plan = launcher.buildPlan(
-          settings: settings, spec: launchSpec, position: engine.position);
+        settings: settings,
+        spec: launchSpec,
+        position: engine.position,
+        hdrPassthrough: hdrPassthrough,
+      );
     }
     if (!isCurrent()) return;
     owner.status(isBundled ? '正在启动内置 mpv…' : '正在启动外部播放器…');
@@ -533,22 +551,20 @@ Future<bool> _confirmExternalPlayback(
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = AppDialogRoute<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('使用外部播放器'),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Text('${warnings.join('\n\n')}\n\n是否继续打开？'),
-        ),
-      ),
+    builder: (dialogContext) => CurtainDialog(
+      title: '使用外部播放器',
+      width: 440,
+      onClose: () => Navigator.of(dialogContext).pop(false),
+      body: Text('${warnings.join('\n\n')}\n\n是否继续打开？'),
       actions: [
-        TextButton(
+        CurtainButton(
+          variant: CurtainButtonVariant.secondary,
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('取消'),
+          label: '取消',
         ),
-        FilledButton(
+        CurtainButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('继续打开'),
+          label: '继续打开',
         ),
       ],
     ),

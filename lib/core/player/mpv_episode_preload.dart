@@ -31,6 +31,8 @@ class MpvEpisodePreload {
   bool _taken = false;
   Future<void>? _closing, _opening;
   (int, String?)? _proxyAtOpen;
+  DashManifestInput? _dashInput;
+  DashMpv? _dashMpv;
 
   bool get ready => _ready && _closing == null && !_taken &&
       !_player.state.completed && _player.state.buffer > _player.state.position;
@@ -92,11 +94,30 @@ class MpvEpisodePreload {
         }
         if (report.failure == null) _adReport = report;
       }
+      if (_hlsFile == null && !spec.isLive && proxy.$2?.isNotEmpty != true &&
+          !HttpClientFactory.hasExplicitOutboundProxy &&
+          DashManifestInput.candidate(spec.url)) {
+        final prepared = await DashManifestInput.prepare(
+            spec.url, media.httpHeaders ?? const {});
+        if (!active()) {
+          await prepared?.close();
+          return;
+        }
+        if (prepared != null) {
+          _dashInput = prepared;
+          final dash = _dashMpv = DashMpv.forPlayer(native);
+          await dash.configure(true);
+          if (!active()) return;
+          media = Media(prepared.uri.toString(),
+              httpHeaders: media.httpHeaders, start: media.start);
+        }
+      }
       if (proxy != _mpvProxyIdentity(spec.url)) throw StateError('Preload proxy changed');
       _media = media;
       _uri = media.uri;
       // The private player must not queue foreground controls behind its open.
-      final opening = _opening = native.open(media, play: false, synchronized: false);
+      Future<void> load() => native.open(media, play: false, synchronized: false);
+      final opening = _opening = _dashMpv?.open(_uri, load) ?? load();
       try {
         await opening;
       } finally {
@@ -149,21 +170,30 @@ class MpvEpisodePreload {
     } catch (_) {
       // A rejected open still owns a native handle.
     }
-    await _disposeInactivePlayer(_player);
+    await _disposeInactivePlayer(_player, _dashMpv, _dashInput);
+    _dashInput = null;
     await _hlsFile?.close();
   }
 }
 
-Future<void> _disposeInactivePlayer(Player player) async {
+Future<void> _disposeInactivePlayer(
+    Player player, DashMpv? dash, DashManifestInput? input) async {
   try {
     final native = player.platform;
     if (native is NativePlayer) {
-      await native.dispose(synchronized: false);
+      if (dash != null) {
+        native.pause(synchronized: false).ignore();
+        await dash.release(() => native.dispose(synchronized: false));
+      } else {
+        await native.dispose(synchronized: false);
+      }
     } else {
       await player.dispose();
     }
   } catch (_) {
     // A displaced player must not publish an error to its successor.
+  } finally {
+    await input?.close();
   }
 }
 
@@ -225,6 +255,8 @@ extension _MpvEpisodePreloadHandoff on MpvPlayerEngine {
       throw StateError('Preloaded media is no longer ready');
     }
     final volume = _volume;
+    final previousDash = _dashMpv;
+    final previousInput = _dashInput;
     warm._taken = true;
     _hlsFile = warm._hlsFile;
     warm._hlsFile = null;
@@ -238,6 +270,10 @@ extension _MpvEpisodePreloadHandoff on MpvPlayerEngine {
     _openEpoch++;
     _clearCacheEvidence();
     _player = warm._player;
+    _dashInput = warm._dashInput;
+    _dashMpv = warm._dashMpv;
+    warm._dashMpv = null;
+    warm._dashInput = null;
     _videoController = warm._video;
     _bindNativeStreams();
     unawaited(_observeNativeSeekCompletion());
@@ -248,7 +284,7 @@ extension _MpvEpisodePreloadHandoff on MpvPlayerEngine {
       try {
         await subtitle;
       } finally {
-        await _disposeInactivePlayer(previous);
+        await _disposeInactivePlayer(previous, previousDash, previousInput);
       }
     }));
     _videoRevision.value++;
@@ -262,13 +298,27 @@ extension _MpvEpisodePreloadHandoff on MpvPlayerEngine {
       await native.setProperty('demuxer-max-back-bytes',
           '${MpvPlayerEngine.playerConfiguration.bufferSize}');
       if (!_isCurrentSession(epoch)) return;
+      if (videoRotateNotifier.value != 0) {
+        await native
+            .setProperty('video-rotate', '${videoRotateNotifier.value}')
+            .catchError((_) {});
+        if (!_isCurrentSession(epoch)) return;
+      }
+      if (videoMirrorNotifier.value) {
+        await native
+            .command(
+              ['vf', 'add', '@xiugou_mirror:hflip'],
+              waitForInitialization: false,
+            )
+            .catchError((_) {});
+        if (!_isCurrentSession(epoch)) return;
+      }
     }
     await _player.setVolume(volume);
     if (!_isCurrentSession(epoch)) return;
     _volumeNeedsSync = false;
     await _applySessionRate(spec);
     if (!_isCurrentSession(epoch)) return;
-
     final state = _player.state;
     if (warm._adReport case final report?) {
       hlsAds.adoptReport(report, directOnly: warm._proxyAtOpen?.$2 == '');
