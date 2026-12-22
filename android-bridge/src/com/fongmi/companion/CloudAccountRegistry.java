@@ -315,6 +315,11 @@ public final class CloudAccountRegistry {
         if (current.isEmpty()) return null;
 
         // 1. 精确白名单键（不靠泛化猜测）
+        // FtyGuard/WoGG 爬虫会把 spUtils.quark_ck 当作自加密密文解密，注入明文会导致解出乱码并触发 OkHttp Header 异常；
+        // 它支持直接读取 tvfan/Cloud-drive.txt / .quark 明文通道，因此这里明确放过 spUtils.quark_ck。
+        if (FTY_SP_UTILS_NAME.equals(prefsName) && "quark_ck".equals(key)) {
+            return null;
+        }
         if ("quark_ck".equals(key)) {
             Account a = current.get("quark");
             return a != null && a.hasCookie() ? a.cookie : null;
@@ -743,13 +748,8 @@ public final class CloudAccountRegistry {
                 desiredByPrefs.put(WEX_PREFS_NAME, wex);
             }
 
-            // FtyGuard spUtils
-            Account quark = current.get("quark");
-            if (quark != null && quark.hasCookie()) {
-                Map<String, String> ftySp = new LinkedHashMap<>();
-                ftySp.put("quark_ck", quark.cookie);
-                desiredByPrefs.put(FTY_SP_UTILS_NAME, ftySp);
-            }
+            // FtyGuard spUtils.quark_ck 由爬虫自身加密读写，不能写入明文 Cookie（否则解出乱码导致 Cloud_quark 报错）；
+            // 饭太硬/玩偶系爬虫改由 tvfan/Cloud-drive.txt 与 .quark 明文通道复用统一登录凭据。
 
             Map<String, SharedPreferences.Editor> editors = new LinkedHashMap<>();
             for (String tag : previouslyOwned) {
