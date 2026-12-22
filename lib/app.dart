@@ -1389,7 +1389,9 @@ Future<void> _launchPlayback(WidgetRef ref, MediaPlaySpec spec,
   final effectiveExternal = resolveEffectiveExternalPlayer(
     ref.read(settingsRepositoryProvider).playerSettings.externalPlayer,
   );
-  if (effectiveExternal.isConfigured && effectiveExternal.autoLaunch) {
+  if (!spec.isLive &&
+      effectiveExternal.isConfigured &&
+      effectiveExternal.autoLaunch) {
     if (preloaded != null) {
       engine.cancelNextEpisodePreload(preloaded);
     }

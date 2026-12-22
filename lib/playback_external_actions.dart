@@ -69,7 +69,7 @@ MediaPlaySpec? _lastAutoExternalSpec;
 final _autoLaunchExternalPlaybackProvider = Provider<void Function()>((ref) {
   return () {
     final spec = ref.read(activePlaySpecProvider);
-    if (spec == null) {
+    if (spec == null || spec.isLive) {
       _lastAutoExternalSpec = null;
       return;
     }
